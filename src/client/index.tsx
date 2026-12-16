@@ -33,6 +33,7 @@ import {
   type ReasoningEffortTranslate,
 } from './locales.js'
 import { CSS } from './styles.js'
+import { PI_AI_NS, PROVIDER_CARD_SLOT, ThinkingBudgetSeat, bindThinkingBudgetSettings } from './thinking-budget.js'
 import { positionModelMenu } from './menu-position.js'
 import { wrapNativeSelector } from './native-selector.js'
 import {
@@ -272,7 +273,7 @@ const SLOT = 'conversation.input.model'
 const SETTINGS_SLOT = 'settings.section'
 const ENABLED_STORAGE_KEY = 'dsh-reasoning-effort.enabled'
 const LEGACY_ENABLED_STORAGE_KEY = '@dsh-external/dsh-reasoning-effort.enabled'
-export const inject = ['slots', 'sessions', 'modelDirectories', 'connection', 'locale', 'remote', 'remote.session']
+export const inject = ['slots', 'sessions', 'modelDirectories', 'connection', 'locale', 'remote', 'remote.session', 'remote.settings']
 
 function readEnabledPreference(): boolean {
   try {
@@ -1723,6 +1724,14 @@ export function apply(ctx: ClientContext) {
     ctx.slots.register(
       { name: SETTINGS_SLOT, id: 'reasoning-effort', order: 20, locale: NS, label: () => ctx.locale.bind(NS)('settings.effort.title') },
       ReasoningEffortSettings,
+    ),
+  )
+
+  const thinkingBudgetSettings = bindThinkingBudgetSettings(ctx)
+  ctx.slots.inject(PROVIDER_CARD_SLOT, () =>
+    ctx.slots.register(
+      { name: PROVIDER_CARD_SLOT, key: PI_AI_NS, locale: NS, inject: () => ({ settings: thinkingBudgetSettings }) },
+      ThinkingBudgetSeat,
     ),
   )
 

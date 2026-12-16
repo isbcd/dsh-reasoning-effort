@@ -5,6 +5,7 @@ import ts from 'typescript'
 
 const runtimeFiles = [
   new URL('../src/client/index.tsx', import.meta.url),
+  new URL('../src/client/thinking-budget.tsx', import.meta.url),
   new URL('../src/index.ts', import.meta.url),
   new URL('../src/knowledge.ts', import.meta.url),
 ]

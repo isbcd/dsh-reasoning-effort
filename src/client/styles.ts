@@ -1011,8 +1011,78 @@ body[data-ds-dark-theme] .re-adapt-panel {
 }
 .re-adapt-apply:disabled,
 .re-adapt-cancel:disabled { cursor: wait; opacity: .6; }
+.re-tb {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(121,126,145,.18));
+  border-radius: 10px;
+  color: var(--dsw-alias-label-secondary, #686c75);
+  font-size: 12px;
+}
+.re-tb-summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  cursor: pointer;
+}
+.re-tb-title {
+  color: var(--dsw-alias-label-primary, #15171b);
+  font-size: 13px;
+  font-weight: 500;
+}
+.re-tb-count { color: var(--dsw-alias-label-tertiary, #9296a0); }
+.re-tb-description,
+.re-tb-notice {
+  margin: 6px 0 0;
+  color: var(--dsw-alias-label-tertiary, #9296a0);
+  line-height: 18px;
+}
+.re-tb-rows { display: grid; margin-top: 8px; }
+.re-tb-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--dsw-alias-border-l2, rgba(121,126,145,.18));
+}
+.re-tb-row:first-child { border-top: 0; padding-top: 0; }
+.re-tb-model {
+  grid-column: 1 / -1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary, #15171b);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.re-tb-select {
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(121,126,145,.18));
+  border-radius: 6px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+}
+.re-tb-suggest {
+  grid-column: 1 / -1;
+  justify-self: start;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  color: #fff;
+  background: var(--dsw-static-deepseek-500, #4d70ff);
+  font: inherit;
+  cursor: pointer;
+}
+.re-tb-select:disabled,
+.re-tb-suggest:disabled { cursor: default; opacity: .6; }
 @media (max-width: 600px) {
   .re-model-trigger { max-width: 180px; }
+  .re-tb-row { grid-template-columns: auto minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) {
   .re-effort-slider[data-top] .re-effort-track { animation: none; }

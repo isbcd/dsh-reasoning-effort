@@ -38,6 +38,7 @@ export { detectModelFamily, detectModelRunner, parseDeepSeekDefaultRunner, parse
 export { drawRunningSpeedLinesOverlay, drawWinterSnowOverlay, drawWinterSnowflakeTrail, effectColor } from './runner-trail.js'
 export { zh, en } from './locales.js'
 `)
+const thinkingBudget = await compile('thinking-budget', 'src/client/thinking-budget.tsx')
 
 async function mountHost({ connection = {}, settings, llm } = {}) {
   let route
@@ -1219,4 +1220,225 @@ test('embedded pane takes the host menu width instead of a fixed one', () => {
   const menu = rule('[data-model-menu]:has(.re-native-pane)')
   assert.match(menu, /width: fit-content;/u)
   assert.doesNotMatch(menu, /max-width:/u)
+})
+
+// Thinking-budget seat (src/client/thinking-budget.tsx).
+const omlxCard = { provider: 'omlx', displayName: 'omlx', settingsNs: 'llm-pi-ai', settingsPath: ['providers', 'omlx'] }
+const LAN = 'http://192.168.1.20:8000/v1'
+function piAiView({ revision = 7, api = 'openai-completions', baseURL = LAN, models }) {
+  const route = { api, baseURL, models }
+  return {
+    ns: 'llm-pi-ai', autoGenerate: false, schema: {}, applies: 'live', secrets: [], revision,
+    value: { providers: { omlx: route } }, user: { providers: { omlx: route } },
+  }
+}
+const declaredModels = () => [
+  { id: 'DeepSeek-V4.1-Flash-1017', compat: { supportsDeveloperRole: false, thinkingFormat: 'openai', thinkingTokenBudgetField: 'thinking_budget' } },
+  { id: 'Qwen-alias', compat: { supportsThinkingTokenBudget: true } },
+  { name: 'entry without an id' },
+  { id: 'DeepSeek-V4.1-Flash-1214', name: 'DeepSeek-V4.1-Flash-1214' },
+]
+function fakeSettings({ views, writable = true, mutate = async () => ({ kind: 'refused', message: 'unexpected write' }) }) {
+  const calls = { describe: 0, mutate: [] }
+  let listener
+  return {
+    calls,
+    emit: ns => { listener?.(ns) },
+    settings: {
+      describe: async () => { calls.describe++; return { ok: true, writable, namespaces: [views()] } },
+      mutate: async (ns, ops, expectedRevision) => { calls.mutate.push({ ns, ops, expectedRevision }); return mutate(ns, ops, expectedRevision) },
+      onUpdated: next => { listener = next; return () => { listener = undefined } },
+    },
+  }
+}
+const tp = (key, params) => params === undefined ? key : `${key}:${JSON.stringify(params)}`
+async function mountSeat(props) {
+  let tree
+  await act(async () => {
+    tree = TestRenderer.create(React.createElement(thinkingBudget.ThinkingBudgetSeat, { provider: omlxCard, configured: true, t: tp, ...props }))
+  })
+  return tree
+}
+const rowOf = (tree, model) => tree.root.findByProps({ 'data-model': model })
+const selectOf = (tree, model, field) => rowOf(tree, model).findByProps({ 'data-field': field })
+const noticesOf = tree => tree.root.findAll(node => node.props.className === 're-tb-notice').map(node => node.children.join(''))
+
+test('self-hosted endpoints are loopback, private LAN, .local/.internal or IPv6 literals', () => {
+  for (const url of [LAN, 'http://127.0.0.1:1234/v1', 'http://localhost:8000', 'http://mac-studio.local:8000', 'http://10.1.2.3/v1', 'http://172.16.0.1', 'http://gpu.internal/v1', 'http://[::1]:8000']) {
+    assert.equal(thinkingBudget.isSelfHostedEndpoint(url), true, url)
+  }
+  for (const url of ['https://api.deepseek.com', 'http://172.32.0.1', 'https://dashscope.aliyuncs.com/compatible-mode/v1', undefined, '', 'not a url']) {
+    assert.equal(thinkingBudget.isSelfHostedEndpoint(url), false, String(url))
+  }
+})
+
+test('route facts keep each model at its declared index and read the budget alias', () => {
+  const facts = thinkingBudget.routeFacts(piAiView({ models: declaredModels() }), omlxCard.settingsPath)
+  assert.equal(facts.api, 'openai-completions')
+  assert.equal(facts.baseURL, LAN)
+  // The id-less entry is skipped, but later models keep their list position:
+  // the position is the write path, so a renumbered row would edit a neighbour.
+  assert.deepEqual(facts.rows.map(row => [row.index, row.id]), [[0, 'DeepSeek-V4.1-Flash-1017'], [1, 'Qwen-alias'], [3, 'DeepSeek-V4.1-Flash-1214']])
+  assert.equal(facts.rows[0].budgetField, 'thinking_budget')
+  assert.equal(facts.rows[1].budgetAlias, true)
+  assert.equal(facts.rows[2].thinkingFormat, undefined)
+})
+
+test('compat ops name only moved keys and drop an emptied compat block', () => {
+  const rows = thinkingBudget.routeFacts(piAiView({ models: declaredModels() }), omlxCard.settingsPath).rows
+  const base = ['providers', 'omlx', 'models']
+  assert.deepEqual(thinkingBudget.compatOps(omlxCard.settingsPath, rows[2], { thinkingTokenBudgetField: 'thinking_budget' }),
+    [{ op: 'set', path: [...base, '3', 'compat', 'thinkingTokenBudgetField'], value: 'thinking_budget' }])
+  assert.deepEqual(thinkingBudget.compatOps(omlxCard.settingsPath, rows[0], { thinkingTokenBudgetField: 'thinking_budget' }), [])
+  assert.deepEqual(thinkingBudget.compatOps(omlxCard.settingsPath, rows[0], { thinkingTokenBudgetField: undefined }),
+    [{ op: 'unset', path: [...base, '0', 'compat', 'thinkingTokenBudgetField'] }])
+  assert.deepEqual(thinkingBudget.compatOps(omlxCard.settingsPath, rows[1], { supportsThinkingTokenBudget: undefined }),
+    [{ op: 'unset', path: [...base, '1', 'compat'] }])
+  assert.deepEqual(thinkingBudget.compatOps(omlxCard.settingsPath, rows[2], { thinkingTokenBudgetField: undefined }), [])
+})
+
+test('the self-hosted DeepSeek suggestion needs a DeepSeek id on a self-hosted route and lapses once applied', () => {
+  const [ds1017, qwen, ds1214] = thinkingBudget.routeFacts(piAiView({ models: declaredModels() }), omlxCard.settingsPath).rows
+  assert.deepEqual(thinkingBudget.deepSeekSuggestion(ds1214, LAN), thinkingBudget.SELF_HOSTED_DEEPSEEK)
+  assert.equal(thinkingBudget.deepSeekSuggestion(ds1214, 'https://api.deepseek.com'), undefined)
+  assert.equal(thinkingBudget.deepSeekSuggestion(qwen, LAN), undefined)
+  // 1017 lacks supportsReasoningEffort, so the suggestion still offers it.
+  assert.ok(thinkingBudget.deepSeekSuggestion(ds1017, LAN) !== undefined)
+  const applied = { ...ds1214, compat: { ...thinkingBudget.SELF_HOSTED_DEEPSEEK } }
+  assert.equal(thinkingBudget.deepSeekSuggestion(applied, LAN), undefined)
+})
+
+test('the seat renders only for declared models on an openai-completions route', async () => {
+  for (const [label, view, card] of [
+    ['other protocol', piAiView({ api: 'anthropic-messages', models: declaredModels() }), omlxCard],
+    ['no declared models', piAiView({ models: [] }), omlxCard],
+    ['unsaved draft card', piAiView({ models: declaredModels() }), { ...omlxCard, settingsPath: [] }],
+  ]) {
+    const { settings } = fakeSettings({ views: () => view })
+    const tree = await mountSeat({ settings, provider: card })
+    assert.equal(tree.toJSON(), null, label)
+    await act(async () => { tree.unmount() })
+  }
+  const { settings } = fakeSettings({ views: () => piAiView({ models: declaredModels() }) })
+  const tree = await mountSeat({ settings })
+  assert.deepEqual(tree.root.findAll(node => node.props['data-model'] !== undefined && node.type === 'div').map(node => node.props['data-model']),
+    ['DeepSeek-V4.1-Flash-1017', 'Qwen-alias', 'DeepSeek-V4.1-Flash-1214'])
+  await act(async () => { tree.unmount() })
+})
+
+test('a budget change writes one fenced op and shows the stored result', async () => {
+  let models = declaredModels()
+  const fake = fakeSettings({
+    views: () => piAiView({ models }),
+    mutate: async (_ns, ops, expectedRevision) => {
+      models = structuredClone(models)
+      models[3].compat = { thinkingTokenBudgetField: ops[0].value }
+      return { kind: 'written', view: piAiView({ revision: expectedRevision + 1, models }) }
+    },
+  })
+  const tree = await mountSeat({ settings: fake.settings })
+  await act(async () => { selectOf(tree, 'DeepSeek-V4.1-Flash-1214', 'thinkingTokenBudgetField').props.onChange({ target: { value: 'thinking_budget' } }) })
+  assert.deepEqual(fake.calls.mutate, [{
+    ns: 'llm-pi-ai',
+    ops: [{ op: 'set', path: ['providers', 'omlx', 'models', '3', 'compat', 'thinkingTokenBudgetField'], value: 'thinking_budget' }],
+    expectedRevision: 7,
+  }])
+  assert.equal(selectOf(tree, 'DeepSeek-V4.1-Flash-1214', 'thinkingTokenBudgetField').props.value, 'thinking_budget')
+  await act(async () => { tree.unmount() })
+})
+
+test('a conflict reloads the namespace and a refusal reports the host message', async () => {
+  let revision = 7
+  const conflict = fakeSettings({ views: () => piAiView({ revision, models: declaredModels() }), mutate: async () => { revision = 9; return { kind: 'conflict' } } })
+  const tree = await mountSeat({ settings: conflict.settings })
+  assert.equal(conflict.calls.describe, 1)
+  await act(async () => { selectOf(tree, 'DeepSeek-V4.1-Flash-1214', 'thinkingFormat').props.onChange({ target: { value: 'openai' } }) })
+  assert.equal(conflict.calls.describe, 2)
+  assert.deepEqual(noticesOf(tree), ['thinkingBudget.conflict'])
+  // The next write is fenced by the reloaded revision, not the stale one.
+  await act(async () => { selectOf(tree, 'DeepSeek-V4.1-Flash-1214', 'thinkingFormat').props.onChange({ target: { value: 'qwen' } }) })
+  assert.equal(conflict.calls.mutate[1].expectedRevision, 9)
+  await act(async () => { tree.unmount() })
+
+  const refused = fakeSettings({ views: () => piAiView({ models: declaredModels() }), mutate: async () => ({ kind: 'refused', message: 'Config field is not volatile' }) })
+  const refusedTree = await mountSeat({ settings: refused.settings })
+  await act(async () => { selectOf(refusedTree, 'DeepSeek-V4.1-Flash-1214', 'thinkingFormat').props.onChange({ target: { value: 'openai' } }) })
+  assert.deepEqual(noticesOf(refusedTree), ['thinkingBudget.refused:{"message":"Config field is not volatile"}'])
+  assert.equal(selectOf(refusedTree, 'DeepSeek-V4.1-Flash-1214', 'thinkingFormat').props.value, '')
+  await act(async () => { refusedTree.unmount() })
+})
+
+test('a hand-set value outside the offered choices stays selected and labelled', async () => {
+  const models = declaredModels()
+  models[3].compat = { thinkingFormat: 'chat-template' }
+  const { settings } = fakeSettings({ views: () => piAiView({ models }) })
+  const tree = await mountSeat({ settings })
+  const select = selectOf(tree, 'DeepSeek-V4.1-Flash-1214', 'thinkingFormat')
+  assert.equal(select.props.value, 'chat-template')
+  const option = select.findAll(node => node.type === 'option' && node.props.value === 'chat-template')
+  assert.equal(option.length, 1)
+  assert.equal(option[0].children.join(''), 'thinkingBudget.manual:{"value":"chat-template"}')
+  await act(async () => { tree.unmount() })
+})
+
+test('read-only settings and unconfigured providers disable every control', async () => {
+  for (const [props, settingsOptions] of [[{}, { writable: false }], [{ configured: false }, {}]]) {
+    const { settings } = fakeSettings({ views: () => piAiView({ models: declaredModels() }), ...settingsOptions })
+    const tree = await mountSeat({ settings, ...props })
+    const controls = tree.root.findAll(node => node.type === 'select' || node.type === 'button')
+    assert.ok(controls.length > 0)
+    assert.ok(controls.every(node => node.props.disabled === true))
+    await act(async () => { tree.unmount() })
+  }
+})
+
+test('the suggestion button writes the three self-hosted DeepSeek values in one fenced write', async () => {
+  const fake = fakeSettings({ views: () => piAiView({ models: declaredModels() }), mutate: async () => ({ kind: 'conflict' }) })
+  const tree = await mountSeat({ settings: fake.settings })
+  assert.equal(rowOf(tree, 'Qwen-alias').findAll(node => node.props['data-action'] === 'suggest').length, 0)
+  await act(async () => { rowOf(tree, 'DeepSeek-V4.1-Flash-1214').findByProps({ 'data-action': 'suggest' }).props.onClick() })
+  const base = ['providers', 'omlx', 'models', '3', 'compat']
+  assert.deepEqual(fake.calls.mutate[0], {
+    ns: 'llm-pi-ai',
+    ops: [
+      { op: 'set', path: [...base, 'thinkingFormat'], value: 'openai' },
+      { op: 'set', path: [...base, 'supportsReasoningEffort'], value: true },
+      { op: 'set', path: [...base, 'thinkingTokenBudgetField'], value: 'thinking_budget' },
+    ],
+    expectedRevision: 7,
+  })
+  await act(async () => { tree.unmount() })
+})
+
+test('a late older read never replaces a newer view', async () => {
+  const pending = []
+  const settings = {
+    describe: () => new Promise(resolve => { pending.push(resolve) }),
+    mutate: async () => ({ kind: 'refused', message: 'unexpected write' }),
+    onUpdated: next => { settings.emit = next; return () => {} },
+  }
+  const tree = await mountSeat({ settings })
+  await act(async () => { settings.emit('llm-pi-ai') })
+  assert.equal(pending.length, 2)
+  const newer = declaredModels()
+  newer[3].compat = { thinkingTokenBudgetField: 'thinking_token_budget' }
+  await act(async () => { pending[1]({ ok: true, writable: true, namespaces: [piAiView({ revision: 8, models: newer })] }) })
+  await act(async () => { pending[0]({ ok: true, writable: true, namespaces: [piAiView({ revision: 7, models: declaredModels() })] }) })
+  assert.equal(selectOf(tree, 'DeepSeek-V4.1-Flash-1214', 'thinkingTokenBudgetField').props.value, 'thinking_token_budget')
+  await act(async () => { tree.unmount() })
+})
+
+test('an expanded section stays expanded when the page remounts the card', async () => {
+  const { settings } = fakeSettings({ views: () => piAiView({ models: declaredModels() }) })
+  const first = await mountSeat({ settings })
+  assert.equal(first.root.findByType('details').props.open, false)
+  await act(async () => { first.root.findByType('details').props.onToggle({ currentTarget: { open: true } }) })
+  await act(async () => { first.unmount() })
+  const second = await mountSeat({ settings })
+  assert.equal(second.root.findByType('details').props.open, true)
+  await act(async () => { second.root.findByType('details').props.onToggle({ currentTarget: { open: false } }) })
+  await act(async () => { second.unmount() })
+  const third = await mountSeat({ settings })
+  assert.equal(third.root.findByType('details').props.open, false)
+  await act(async () => { third.unmount() })
 })

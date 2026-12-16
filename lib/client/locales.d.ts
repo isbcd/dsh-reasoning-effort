@@ -106,6 +106,22 @@ export declare const zh: {
     'settings.deepseekDefault.badge': string;
     'settings.enabled': string;
     'settings.disabled': string;
+    'thinkingBudget.title': string;
+    'thinkingBudget.summary': string;
+    'thinkingBudget.description': string;
+    'thinkingBudget.format': string;
+    'thinkingBudget.field': string;
+    'thinkingBudget.formatAuto': string;
+    'thinkingBudget.fieldNone': string;
+    'thinkingBudget.fieldAlias': string;
+    'thinkingBudget.manual': string;
+    'thinkingBudget.suggest': string;
+    'thinkingBudget.suggestHint': string;
+    'thinkingBudget.saving': string;
+    'thinkingBudget.conflict': string;
+    'thinkingBudget.refused': string;
+    'thinkingBudget.readOnly': string;
+    'thinkingBudget.loadFailed': string;
 };
 /** Locale key union for the plugin namespace. */
 export type ReasoningEffortLocaleKey = keyof typeof zh;
@@ -214,6 +230,22 @@ export declare const en: {
     'settings.deepseekDefault.badge': string;
     'settings.enabled': string;
     'settings.disabled': string;
+    'thinkingBudget.title': string;
+    'thinkingBudget.summary': string;
+    'thinkingBudget.description': string;
+    'thinkingBudget.format': string;
+    'thinkingBudget.field': string;
+    'thinkingBudget.formatAuto': string;
+    'thinkingBudget.fieldNone': string;
+    'thinkingBudget.fieldAlias': string;
+    'thinkingBudget.manual': string;
+    'thinkingBudget.suggest': string;
+    'thinkingBudget.suggestHint': string;
+    'thinkingBudget.saving': string;
+    'thinkingBudget.conflict': string;
+    'thinkingBudget.refused': string;
+    'thinkingBudget.readOnly': string;
+    'thinkingBudget.loadFailed': string;
 };
 declare module '@deepseek-ai/dsh-client-ui-slots' {
     interface LocaleNamespaceMap {
